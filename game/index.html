@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Maze</title>
+<style>
+  :root{
+    --ink:#e8eefc; --muted:#93a5cc; --gold:#f2c14e; --gold-soft:#ffd97a;
+    --panel:#0e1830; --panel-2:#12203f; --line:#24365e;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%;}
+  body{
+    font-family:"Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif;
+    background:
+      radial-gradient(1100px 600px at 22% -10%, #1b2c55 0%, rgba(27,44,85,0) 60%),
+      radial-gradient(900px 700px at 105% 110%, #14264a 0%, rgba(20,38,74,0) 55%),
+      linear-gradient(160deg, #070d1f 0%, #0a1329 55%, #0d1730 100%);
+    color:var(--ink); overflow:hidden;
+  }
+  #app{display:flex; height:100vh; width:100vw;}
+  #stage{position:relative; flex:1 1 auto; min-width:0; padding:18px;}
+  #frame{
+    position:relative; width:100%; height:100%; border-radius:18px; overflow:hidden;
+    border:1px solid var(--line);
+    box-shadow:0 24px 60px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.03), inset 0 0 90px rgba(0,0,0,.5);
+    background:#08101f;
+  }
+  #game{display:block; width:100%; height:100%; cursor:pointer;}
+  /* ---------- sidebar ---------- */
+  #side{
+    flex:0 0 312px; padding:16px 20px 12px; display:flex; flex-direction:column; gap:11px;
+    background:linear-gradient(180deg, rgba(18,32,63,.65), rgba(10,19,41,.35));
+    border-left:1px solid var(--line); overflow-y:auto;
+  }
+  .brand{display:flex; align-items:center; gap:12px;}
+  .brand .lamp{
+    width:44px; height:44px; border-radius:12px; flex:0 0 44px;
+    background:radial-gradient(circle at 50% 58%, #ffe9a8 0%, #f2c14e 42%, #9a6b16 100%);
+    box-shadow:0 0 22px rgba(242,193,78,.55), inset 0 0 0 2px rgba(90,60,5,.55);
+    display:flex; align-items:center; justify-content:center; font-size:22px;
+  }
+  .brand h1{font-family:Georgia,"Times New Roman",serif; font-size:26px; letter-spacing:.4px; color:#fff3d6; line-height:1.05;}
+  .brand p{font-size:12px; color:var(--muted); margin-top:3px; letter-spacing:.2px;}
+  .stats{display:grid; grid-template-columns:1fr 1fr; gap:9px;}
+  .stat{
+    background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:9px 12px;
+  }
+  .stat .k{font-size:10.5px; text-transform:uppercase; letter-spacing:1.4px; color:var(--muted);}
+  .stat .v{font-size:21px; font-weight:700; color:#fff; margin-top:2px; font-variant-numeric:tabular-nums;}
+  .stat .v .gold{color:var(--gold);}
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px;}
+  .card h2{font-size:10.5px; text-transform:uppercase; letter-spacing:1.6px; color:var(--muted); margin-bottom:9px; font-weight:700;}
+  #minimap{display:block; width:100%; border-radius:9px; background:#060c1a; border:1px solid #1b2c50;}
+  .legend{display:flex; gap:14px; margin-top:8px; font-size:11.5px; color:var(--muted);}
+  .legend b{color:var(--gold); font-weight:700;}
+  .sizes{display:flex; gap:8px;}
+  button{
+    font:inherit; cursor:pointer; border-radius:10px; border:1px solid var(--line);
+    background:var(--panel-2); color:var(--ink); padding:8px 10px; font-size:13px; font-weight:600;
+    transition:background .15s, border-color .15s, transform .05s;
+  }
+  button:hover{background:#18294f; border-color:#33508a;}
+  button:active{transform:translateY(1px);}
+  .sizes button{flex:1;}
+  .sizes button.on{background:linear-gradient(180deg,#f6cd63,#e0a92e); color:#3a2703; border-color:#f2c14e;
+    box-shadow:0 4px 14px rgba(242,193,78,.35);}
+  .actions{display:flex; gap:8px;}
+  .actions button{flex:1; padding:10px;}
+  .actions .primary{background:linear-gradient(180deg,#f6cd63,#e0a92e); color:#3a2703; border-color:#f2c14e;}
+  .actions .primary:hover{background:linear-gradient(180deg,#ffd97a,#ecb63a);}
+  .keys{font-size:12px; color:var(--muted); line-height:1.7;}
+  .keys b{
+    display:inline-block; min-width:20px; text-align:center; padding:0 5px; margin-right:2px;
+    background:#16264a; border:1px solid #2b4476; border-bottom-width:2px; border-radius:5px;
+    color:#dbe6ff; font-size:11px; font-weight:700;
+  }
+  #toast{min-height:18px; font-size:13px; color:var(--gold-soft); font-weight:600; text-align:center;}
+  .foot{margin-top:auto; font-size:11px; color:#5f71a0; text-align:center; line-height:1.5;}
+  /* ---------- overlays ---------- */
+  .overlay{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    background:radial-gradient(720px 460px at 50% 46%, rgba(6,11,24,.18), rgba(4,8,18,.72) 78%);
+    z-index:5; padding:20px;
+  }
+  .overlay.hidden{display:none;}
+  .sheet{
+    width:min(520px, 92%); text-align:center; padding:34px 40px 30px; border-radius:20px;
+    background:linear-gradient(180deg, rgba(20,34,66,.96), rgba(11,20,42,.97));
+    border:1px solid #33508a;
+    box-shadow:0 30px 80px rgba(0,0,0,.65), 0 0 0 1px rgba(242,193,78,.12), 0 0 60px rgba(242,193,78,.10);
+  }
+  .sheet .lamp-big{font-size:46px; filter:drop-shadow(0 0 18px rgba(242,193,78,.8)); line-height:1;}
+  .sheet h1{font-family:Georgia,"Times New Roman",serif; font-size:44px; color:#fff3d6; letter-spacing:.5px; margin:8px 0 6px;}
+  .sheet h2{font-family:Georgia,"Times New Roman",serif; font-size:34px; color:#fff3d6; margin:4px 0 6px;}
+  .sheet p{color:#b9c8ea; font-size:14.5px; line-height:1.65;}
+  .sheet p b{color:var(--gold-soft);}
+  .sheet .row{display:flex; gap:10px; justify-content:center; margin-top:20px;}
+  .sheet .row button{padding:12px 22px; font-size:15px; border-radius:12px;}
+  .sheet .sizes{margin-top:18px;}
+  .sheet .hintline{margin-top:16px; font-size:12px; color:var(--muted); line-height:1.8;}
+  .sheet .hintline b{color:#dbe6ff;}
+  .bigstars{font-size:44px; letter-spacing:10px; color:#33477a; line-height:1.15; margin:2px 0 4px;}
+  .bigstars .lit{color:var(--gold); text-shadow:0 0 22px rgba(242,193,78,.75);}
+  .grade{
+    display:inline-block; margin:4px auto 2px; padding:3px 16px; border-radius:999px;
+    border:1px solid var(--gold); color:var(--gold-soft); font-weight:800; letter-spacing:2px; font-size:14px;
+    background:rgba(242,193,78,.10);
+  }
+  .winstats{display:flex; justify-content:center; gap:26px; margin-top:16px;}
+  .winstats .k{font-size:10.5px; text-transform:uppercase; letter-spacing:1.4px; color:var(--muted);}
+  .winstats .v{font-size:23px; font-weight:800; color:#fff; font-variant-numeric:tabular-nums;}
+  .bestline{margin-top:12px; font-size:12.5px; color:var(--muted);}
+  .bestline b{color:var(--gold-soft);}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <div id="frame">
+      <canvas id="game"></canvas>
+
+      <div class="overlay" id="titleOverlay">
+        <div class="sheet">
+          <div class="lamp-big">🏮</div>
+          <h1>Lantern Maze</h1>
+          <p>The old garden maze has gone dark. Your lantern lights only a few
+             steps ahead — but every path you walk is remembered on the map.
+             Gather the <b>five fallen stars</b> and find the <b>golden door</b>.</p>
+          <div class="sizes" id="titleSizes">
+            <button data-size="cozy">Cozy · 15×11</button>
+            <button data-size="classic" class="on">Classic · 21×15</button>
+            <button data-size="grand">Grand · 29×21</button>
+          </div>
+          <div class="row"><button class="primary" id="startBtn" style="background:linear-gradient(180deg,#f6cd63,#e0a92e);color:#3a2703;border-color:#f2c14e;">Light the lantern</button></div>
+          <div class="hintline"><b>←↑↓→</b> / <b>WASD</b> walk &nbsp;·&nbsp; <b>click</b> a cell to pathfind<br>
+          <b>H</b> hint path &nbsp;·&nbsp; <b>R</b> new maze</div>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="winOverlay">
+        <div class="sheet">
+          <div class="lamp-big">🚪</div>
+          <h2>The golden door opens</h2>
+          <div class="bigstars" id="winStars"></div>
+          <div><span class="grade" id="winGrade">GRADE A</span></div>
+          <div class="winstats">
+            <div><div class="k">Time</div><div class="v" id="winTime">0:00</div></div>
+            <div><div class="k">Steps</div><div class="v" id="winSteps">0</div></div>
+            <div><div class="k">Stars</div><div class="v" id="winStarCount">0/5</div></div>
+            <div><div class="k">Explored</div><div class="v" id="winExplored">0%</div></div>
+          </div>
+          <div class="bestline" id="winBest"></div>
+          <div class="row">
+            <button id="againBtn" style="background:linear-gradient(180deg,#f6cd63,#e0a92e);color:#3a2703;border-color:#f2c14e;">New maze</button>
+            <button id="wanderBtn">Keep wandering</button>
+          </div>
+          <div class="hintline">Press <b>R</b> for a fresh maze at any time.</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <aside id="side">
+    <div class="brand">
+      <div class="lamp">🏮</div>
+      <div>
+        <h1>Lantern Maze</h1>
+        <p>Find the golden door. Mind the dark.</p>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="k">Time</div><div class="v" id="hudTime">0:00</div></div>
+      <div class="stat"><div class="k">Steps</div><div class="v" id="hudSteps">0</div></div>
+      <div class="stat"><div class="k">Stars</div><div class="v"><span class="gold">★</span> <span id="hudStars">0/5</span></div></div>
+      <div class="stat"><div class="k">Explored</div><div class="v" id="hudExplored">0%</div></div>
+    </div>
+
+    <div class="card">
+      <h2>Remembered map</h2>
+      <canvas id="minimap" width="524" height="292"></canvas>
+      <div class="legend"><span><b>●</b> you</span><span><b>▣</b> golden door</span><span><b>★</b> star</span></div>
+    </div>
+
+    <div class="card">
+      <h2>Maze size</h2>
+      <div class="sizes" id="sideSizes">
+        <button data-size="cozy">Cozy</button>
+        <button data-size="classic" class="on">Classic</button>
+        <button data-size="grand">Grand</button>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="primary" id="hintBtn">Hint path (H)</button>
+      <button id="newBtn">New maze (R)</button>
+    </div>
+
+    <div id="toast"></div>
+
+    <div class="card keys">
+      <b>←</b><b>↑</b><b>↓</b><b>→</b> or <b>W</b><b>A</b><b>S</b><b>D</b> walk<br>
+      <b>Click</b> any cell — your feet find the way<br>
+      <b>H</b> show / hide the hint path<br>
+      <b>R</b> roll a brand-new maze
+    </div>
+
+    <div class="foot">Every maze is grown fresh from a seed.<br>Explored paths stay dim on your map.</div>
+  </aside>
+</div>
+
+<script>
+'use strict';
+/* ============================== utilities ============================== */
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp = (a,b,t)=>a+(b-a)*t;
+function mulberry32(seed){
+  let a = seed >>> 0;
+  return function(){
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function fmtTime(ms){
+  const s = Math.max(0, Math.floor(ms/1000));
+  return Math.floor(s/60) + ':' + String(s%60).padStart(2,'0');
+}
+const DIRS = [
+  {dx:0, dy:-1, wall:'n', opp:'s'},
+  {dx:1, dy:0,  wall:'e', opp:'w'},
+  {dx:0, dy:1,  wall:'s', opp:'n'},
+  {dx:-1,dy:0,  wall:'w', opp:'e'},
+];
+
+/* ============================== game state ============================== */
+const SIZES = { cozy:{cols:15,rows:11}, classic:{cols:21,rows:15}, grand:{cols:29,rows:21} };
+const params = new URLSearchParams(location.search);
+const shotMode = params.get('shot');           // start | play | end | null
+let sizeKey = 'classic';
+let seed = params.has('seed') ? (parseInt(params.get('seed'),10) >>> 0) : (Math.random()*2**31)>>>0;
+
+let cols, rows, cells, start, exit, stars, solutionPar;
+let player, px, py;              // cell + smooth float position
+let explored, exploredCount;
+let queue = [];                  // cells to walk to
+let hintOn = false, hintPath = null;
+let steps = 0, starsGot = 0, startedAt = null, finishedAt = null, won = false;
+let facing = 1;
+
+function generate(newSeed){
+  seed = newSeed >>> 0;
+  const rng = mulberry32(seed);
+  ({cols, rows} = SIZES[sizeKey]);
+  cells = [];
+  for(let y=0;y<rows;y++){
+    const row = [];
+    for(let x=0;x<cols;x++) row.push({x,y,n:true,e:true,s:true,w:true,seen:false});
+    cells.push(row);
+  }
+  /* recursive backtracker (iterative) */
+  const stack = [cells[0][0]];
+  cells[0][0].seen = true;
+  while(stack.length){
+    const cur = stack[stack.length-1];
+    const options = [];
+    for(const d of DIRS){
+      const nx = cur.x+d.dx, ny = cur.y+d.dy;
+      if(nx>=0 && ny>=0 && nx<cols && ny<rows && !cells[ny][nx].seen) options.push({d, next:cells[ny][nx]});
+    }
+    if(!options.length){ stack.pop(); continue; }
+    const {d, next} = options[Math.floor(rng()*options.length)];
+    cur[d.wall] = false; next[d.opp] = false;
+    next.seen = true; stack.push(next);
+  }
+  /* braid: knock out a few extra walls so there are loops to outsmart */
+  const braids = Math.floor(cols*rows*0.055);
+  for(let i=0;i<braids;i++){
+    const x = Math.floor(rng()*cols), y = Math.floor(rng()*rows);
+    const d = DIRS[Math.floor(rng()*4)];
+    const nx = x+d.dx, ny = y+d.dy;
+    if(nx<0||ny<0||nx>=cols||ny>=rows) continue;
+    cells[y][x][d.wall] = false; cells[ny][nx][d.opp] = false;
+  }
+
+  start = {x:0, y:0};
+  const dist = bfsDistances(start);
+  /* exit = the farthest cell from the start */
+  exit = start; let best = -1;
+  for(let y=0;y<rows;y++) for(let x=0;x<cols;x++)
+    if(dist[y][x] > best){ best = dist[y][x]; exit = {x,y}; }
+  solutionPar = best;
+
+  /* five stars, tucked into far corners, spread apart */
+  const candidates = [];
+  for(let y=0;y<rows;y++) for(let x=0;x<cols;x++)
+    if(dist[y][x] >= best*0.38 && !(x===exit.x&&y===exit.y)) candidates.push({x,y,d:dist[y][x]});
+  for(let i=candidates.length-1;i>0;i--){ const j=Math.floor(rng()*(i+1)); [candidates[i],candidates[j]]=[candidates[j],candidates[i]]; }
+  stars = [];
+  for(const c of candidates){
+    if(stars.length>=5) break;
+    if(stars.every(s=>Math.abs(s.x-c.x)+Math.abs(s.y-c.y) >= Math.max(4, cols/4)))
+      stars.push({x:c.x, y:c.y, got:false, phase:rng()*Math.PI*2});
+  }
+  for(const c of candidates){ if(stars.length>=5) break;
+    if(!stars.some(s=>s.x===c.x&&s.y===c.y)) stars.push({x:c.x,y:c.y,got:false,phase:rng()*6.28}); }
+
+  player = {...start}; px = player.x; py = player.y; facing = 1;
+  explored = Array.from({length:rows}, ()=>new Array(cols).fill(false));
+  exploredCount = 0;
+  queue = []; hintOn = false; hintPath = null;
+  steps = 0; starsGot = 0; startedAt = null; finishedAt = null; won = false;
+  reveal(player.x, player.y, 2.7);   // lantern pool: nearby cells only
+  layout(); updateHud(); setToast('');
+}
+
+function neighbors(c){
+  const out = [], cell = cells[c.y][c.x];
+  for(const d of DIRS) if(!cell[d.wall]) out.push({x:c.x+d.dx, y:c.y+d.dy});
+  return out;
+}
+function bfsDistances(from){
+  const dist = Array.from({length:rows}, ()=>new Array(cols).fill(-1));
+  const q = [from]; dist[from.y][from.x] = 0;
+  for(let i=0;i<q.length;i++){
+    const c = q[i];
+    for(const n of neighbors(c)) if(dist[n.y][n.x] < 0){ dist[n.y][n.x] = dist[c.y][c.x]+1; q.push(n); }
+  }
+  return dist;
+}
+function bfsPath(from, to){
+  if(from.x===to.x && from.y===to.y) return [{...from}];
+  const prev = new Map(), key = c => c.y*cols+c.x;
+  const q = [from]; prev.set(key(from), null);
+  for(let i=0;i<q.length;i++){
+    const c = q[i];
+    for(const n of neighbors(c)){
+      if(prev.has(key(n))) continue;
+      prev.set(key(n), c);
+      if(n.x===to.x && n.y===to.y){
+        const path = [n]; let cur = c;
+        while(cur){ path.unshift(cur); cur = prev.get(key(cur)); }
+        return path;
+      }
+      q.push(n);
+    }
+  }
+  return null;
+}
+function reveal(cx, cy, radius){
+  const r = Math.ceil(radius);
+  for(let y=Math.max(0,cy-r); y<=Math.min(rows-1,cy+r); y++)
+    for(let x=Math.max(0,cx-r); x<=Math.min(cols-1,cx+r); x++)
+      if(Math.hypot(x-cx,y-cy) <= radius && !explored[y][x]){ explored[y][x]=true; exploredCount++; }
+}
+
+/* ============================== movement ============================== */
+const pressed = new Set();
+function tryStep(dx, dy){
+  const d = DIRS.find(d=>d.dx===dx && d.dy===dy);
+  if(!d || cells[player.y][player.x][d.wall]) return false;
+  queue = [{x:player.x+dx, y:player.y+dy}];
+  return true;
+}
+function arrive(cell){
+  player = {...cell}; steps++;
+  if(startedAt === null) startedAt = performance.now();
+  reveal(player.x, player.y, 2.7);   // walked ground stays dim on the map
+  for(const s of stars){
+    if(!s.got && s.x===player.x && s.y===player.y){
+      s.got = true; starsGot++;
+      setToast(starsGot >= 5 ? '★ All five stars gathered!' : '★ Star gathered — ' + starsGot + ' of 5');
+    }
+  }
+  if(hintOn) hintPath = bfsPath(player, exit);
+  updateHud();
+  if(player.x===exit.x && player.y===exit.y && !won) win();
+}
+function win(){
+  won = true; finishedAt = performance.now(); queue = [];
+  const timeMs = startedAt ? finishedAt-startedAt : 0;
+  const eff = steps <= solutionPar*1.15 ? 3 : steps <= solutionPar*1.6 ? 2 : steps <= solutionPar*2.4 ? 1 : 0;
+  const score = starsGot*2 + eff*2;                     // 0..16: stars and a clean route both count
+  const lit = score>=13 ? 3 : score>=8 ? 2 : 1;
+  const grade = score>=15 ? 'S' : score>=12 ? 'A' : score>=8 ? 'B' : score>=5 ? 'C' : 'D';
+  $('winStars').innerHTML = [1,2,3].map(i=>'<span class="'+(i<=lit?'lit':'')+'">★</span>').join('');
+  $('winGrade').textContent = 'GRADE ' + grade;
+  $('winTime').textContent = fmtTime(timeMs);
+  $('winSteps').textContent = steps;
+  $('winStarCount').textContent = starsGot + '/5';
+  $('winExplored').textContent = exploredPct() + '%';
+  let bestLine = '';
+  try{
+    const key = 'lantern-maze-best-' + sizeKey;
+    const prev = JSON.parse(localStorage.getItem(key) || 'null');
+    if(!prev || timeMs < prev.timeMs){
+      localStorage.setItem(key, JSON.stringify({timeMs, steps, stars:starsGot, grade}));
+      bestLine = prev ? '🏆 New best run for this size!' : 'Best run saved — beat it next time.';
+    }else{
+      bestLine = 'Best so far: <b>' + fmtTime(prev.timeMs) + '</b> · ' + prev.steps + ' steps · ★ ' + prev.stars + '/5 · grade ' + prev.grade;
+    }
+  }catch(e){ /* storage unavailable: the door still opens */ }
+  $('winBest').innerHTML = bestLine;
+  $('winOverlay').classList.remove('hidden');
+}
+function exploredPct(){ return Math.round(exploredCount/(cols*rows)*100); }
+
+/* ============================== rendering ============================== */
+const canvas = $('game'), ctx = canvas.getContext('2d');
+const mini = $('minimap'), mctx = mini.getContext('2d');
+let view = {w:0,h:0,cell:32,ox:0,oy:0,dpr:1};
+
+function layout(){
+  const frame = $('frame'), r = frame.getBoundingClientRect();
+  view.dpr = Math.min(2, window.devicePixelRatio || 1);
+  view.w = Math.max(320, r.width); view.h = Math.max(320, r.height);
+  canvas.width = Math.round(view.w*view.dpr); canvas.height = Math.round(view.h*view.dpr);
+  const pad = 26;
+  view.cell = Math.floor(Math.min((view.w-pad*2)/cols, (view.h-pad*2)/rows));
+  view.ox = (view.w - view.cell*cols)/2;
+  view.oy = (view.h - view.cell*rows)/2;
+}
+const cx = x => view.ox + (x+0.5)*view.cell;
+const cy = y => view.oy + (y+0.5)*view.cell;
+
+function brightness(x, y, flicker){
+  const d = Math.hypot(x-px, y-py);
+  const lit = clamp(1.12 - d/4.6, 0, 1) * flicker;
+  return Math.max(lit, explored[y][x] ? 0.20 : 0);
+}
+function drawStarShape(c, x, y, r, rot){
+  c.beginPath();
+  for(let i=0;i<10;i++){
+    const rad = i%2 ? r*0.45 : r, a = rot + i*Math.PI/5 - Math.PI/2;
+    const X = x+Math.cos(a)*rad, Y = y+Math.sin(a)*rad;
+    i ? c.lineTo(X,Y) : c.moveTo(X,Y);
+  }
+  c.closePath();
+}
+
+function draw(now){
+  const {w,h,cell,ox,oy,dpr} = view;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  /* backdrop: deep garden-night gradient + faint fireflies */
+  const bg = ctx.createRadialGradient(cx(px),cy(py),cell, cx(px),cy(py), Math.max(w,h)*0.75);
+  bg.addColorStop(0,'#16264a'); bg.addColorStop(0.45,'#0c1730'); bg.addColorStop(1,'#050a17');
+  ctx.fillStyle = bg; ctx.fillRect(0,0,w,h);
+  const flicker = 0.96 + 0.04*Math.sin(now/140) + 0.02*Math.sin(now/47);
+
+  /* floor tiles */
+  for(let y=0;y<rows;y++) for(let x=0;x<cols;x++){
+    const b = brightness(x,y,flicker);
+    if(b<=0.01) continue;
+    const warm = clamp(1 - Math.hypot(x-px,y-py)/4.6, 0, 1);
+    const checker = (x+y)%2 ? 1 : 0.92;
+    const R = Math.round(lerp(26, 96, warm)*checker), G = Math.round(lerp(40, 82, warm)*checker), B = Math.round(lerp(72, 58, warm)*checker);
+    ctx.fillStyle = 'rgba('+R+','+G+','+B+','+(0.25+0.75*b)+')';
+    ctx.fillRect(ox+x*cell+0.5, oy+y*cell+0.5, cell-1, cell-1);
+  }
+  /* start pad */
+  ctx.save();
+  ctx.globalAlpha = Math.max(0.35, brightness(start.x,start.y,flicker));
+  ctx.strokeStyle = 'rgba(147,197,253,.8)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(cx(start.x),cy(start.y),cell*0.30,0,Math.PI*2); ctx.stroke();
+  ctx.restore();
+
+  /* hint path */
+  if(hintOn && hintPath && hintPath.length>1){
+    ctx.save();
+    ctx.strokeStyle = 'rgba(242,193,78,'+(0.55+0.25*Math.sin(now/300))+')';
+    ctx.lineWidth = Math.max(3, cell*0.11); ctx.lineCap='round'; ctx.lineJoin='round';
+    ctx.setLineDash([cell*0.34, cell*0.26]); ctx.lineDashOffset = -now/28;
+    ctx.shadowColor = 'rgba(242,193,78,.8)'; ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.moveTo(cx(px), cy(py));
+    for(let i=1;i<hintPath.length;i++) ctx.lineTo(cx(hintPath[i].x), cy(hintPath[i].y));
+    ctx.stroke(); ctx.restore();
+  }
+  /* click-to-walk trail */
+  if(queue.length>1){
+    ctx.save(); ctx.fillStyle='rgba(191,219,254,.75)';
+    for(let i=1;i<queue.length;i++){ ctx.beginPath(); ctx.arc(cx(queue[i].x),cy(queue[i].y),3,0,Math.PI*2); ctx.fill(); }
+    ctx.restore();
+  }
+
+  /* stars */
+  for(const s of stars){
+    if(s.got || !explored[s.y][s.x]) continue;
+    const b = Math.max(0.45, brightness(s.x,s.y,flicker));
+    const bob = Math.sin(now/480 + s.phase)*cell*0.05;
+    ctx.save(); ctx.globalAlpha = b;
+    ctx.shadowColor = 'rgba(242,193,78,.95)'; ctx.shadowBlur = 16;
+    ctx.fillStyle = '#ffd97a';
+    drawStarShape(ctx, cx(s.x), cy(s.y)+bob, cell*0.30, Math.sin(now/900+s.phase)*0.18);
+    ctx.fill(); ctx.restore();
+  }
+
+  /* golden exit door */
+  {
+    /* the door is a beacon: always faintly glowing, even through the dark */
+    const b = Math.max(explored[exit.y][exit.x] ? 0.55 : 0.38, brightness(exit.x,exit.y,flicker));
+    if(b>0.02){
+      const X = cx(exit.x), Y = cy(exit.y), dw = cell*0.56, dh = cell*0.78;
+      ctx.save(); ctx.globalAlpha = b;
+      const glow = ctx.createRadialGradient(X,Y,2,X,Y,cell*1.15);
+      glow.addColorStop(0,'rgba(255,217,122,'+(0.50+0.14*Math.sin(now/420))+')');
+      glow.addColorStop(1,'rgba(255,217,122,0)');
+      ctx.fillStyle = glow; ctx.fillRect(X-cell*1.2,Y-cell*1.2,cell*2.4,cell*2.4);
+      ctx.fillStyle = '#8a5a10';
+      ctx.beginPath();
+      ctx.moveTo(X-dw/2, Y+dh/2); ctx.lineTo(X-dw/2, Y-dh/2+dw/2);
+      ctx.arc(X, Y-dh/2+dw/2, dw/2, Math.PI, 0);
+      ctx.lineTo(X+dw/2, Y+dh/2); ctx.closePath(); ctx.fill();
+      const doorGrad = ctx.createLinearGradient(X,Y-dh/2,X,Y+dh/2);
+      doorGrad.addColorStop(0,'#ffe9a8'); doorGrad.addColorStop(0.55,'#f2c14e'); doorGrad.addColorStop(1,'#c98f1d');
+      ctx.fillStyle = doorGrad;
+      const iw = dw*0.78, ih = dh*0.88;
+      ctx.beginPath();
+      ctx.moveTo(X-iw/2, Y+ih/2); ctx.lineTo(X-iw/2, Y-ih/2+iw/2);
+      ctx.arc(X, Y-ih/2+iw/2, iw/2, Math.PI, 0);
+      ctx.lineTo(X+iw/2, Y+ih/2); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(122,79,8,.85)'; ctx.lineWidth = Math.max(1.5, cell*0.045);
+      ctx.beginPath(); ctx.moveTo(X, Y-ih/2+2); ctx.lineTo(X, Y+ih/2); ctx.stroke();
+      ctx.fillStyle = '#7a4f08';
+      ctx.beginPath(); ctx.arc(X-iw*0.16, Y+cell*0.04, Math.max(2,cell*0.055), 0, Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.arc(X+iw*0.16, Y+cell*0.04, Math.max(2,cell*0.055), 0, Math.PI*2); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  /* walls — hedges of blue stone, warm where the lantern reaches */
+  ctx.lineCap = 'round';
+  const wallW = Math.max(4, cell*0.17);
+  for(let y=0;y<rows;y++) for(let x=0;x<cols;x++){
+    const b = brightness(x,y,flicker);
+    if(b<=0.01) continue;
+    const warm = clamp(1 - Math.hypot(x-px,y-py)/4.6, 0, 1);
+    const R = Math.round(lerp(52,132,warm)), G = Math.round(lerp(76,116,warm)), B = Math.round(lerp(128,84,warm));
+    ctx.strokeStyle = 'rgba('+R+','+G+','+B+','+(0.30+0.70*b)+')';
+    ctx.lineWidth = wallW;
+    const x0 = ox+x*cell, y0 = oy+y*cell, c = cells[y][x];
+    ctx.beginPath();
+    if(c.n){ ctx.moveTo(x0,y0); ctx.lineTo(x0+cell,y0); }
+    if(c.w){ ctx.moveTo(x0,y0); ctx.lineTo(x0,y0+cell); }
+    if(y===rows-1 && c.s){ ctx.moveTo(x0,y0+cell); ctx.lineTo(x0+cell,y0+cell); }
+    if(x===cols-1 && c.e){ ctx.moveTo(x0+cell,y0); ctx.lineTo(x0+cell,y0+cell); }
+    ctx.stroke();
+  }
+
+  /* lantern light pool */
+  const lx = cx(px) + facing*cell*0.34, ly = cy(py) + cell*0.10;
+  const pool = ctx.createRadialGradient(lx,ly,cell*0.2, lx,ly, cell*4.9*flicker);
+  pool.addColorStop(0,'rgba(255,214,110,.34)');
+  pool.addColorStop(0.55,'rgba(255,190,80,.13)');
+  pool.addColorStop(1,'rgba(255,190,80,0)');
+  ctx.fillStyle = pool; ctx.fillRect(0,0,w,h);
+
+  /* the little lantern-bearer */
+  {
+    const X = cx(px), Y = cy(py), r = cell*0.30;
+    const bob = Math.sin(now/260)*cell*0.02;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,.4)';
+    ctx.beginPath(); ctx.ellipse(X, Y+r*1.05, r*0.95, r*0.34, 0, 0, Math.PI*2); ctx.fill();
+    /* cloak */
+    const cloak = ctx.createLinearGradient(X,Y-r,X,Y+r*1.2);
+    cloak.addColorStop(0,'#2dd4bf'); cloak.addColorStop(1,'#0f766e');
+    ctx.fillStyle = cloak;
+    ctx.beginPath();
+    ctx.moveTo(X, Y-r*1.25+bob);
+    ctx.quadraticCurveTo(X+r*1.05, Y-r*0.25+bob, X+r*0.88, Y+r*1.05);
+    ctx.quadraticCurveTo(X, Y+r*0.72, X-r*0.88, Y+r*1.05);
+    ctx.quadraticCurveTo(X-r*1.05, Y-r*0.25+bob, X, Y-r*1.25+bob);
+    ctx.fill();
+    /* face */
+    ctx.fillStyle = '#ffe3c2';
+    ctx.beginPath(); ctx.arc(X, Y-r*0.52+bob, r*0.52, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#134e4a';
+    ctx.beginPath(); ctx.arc(X, Y-r*0.78+bob, r*0.56, Math.PI*1.02, Math.PI*1.98); ctx.fill();
+    ctx.fillStyle = '#1f2937';
+    ctx.beginPath(); ctx.arc(X-r*0.20+facing*r*0.10, Y-r*0.50+bob, r*0.085, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(X+r*0.20+facing*r*0.10, Y-r*0.50+bob, r*0.085, 0, Math.PI*2); ctx.fill();
+    /* lantern in hand */
+    ctx.strokeStyle = '#f2c14e'; ctx.lineWidth = Math.max(2,cell*0.05);
+    ctx.beginPath(); ctx.moveTo(X+facing*r*0.72, Y+r*0.18+bob); ctx.lineTo(lx, ly-cell*0.14); ctx.stroke();
+    ctx.shadowColor = 'rgba(255,205,90,.95)'; ctx.shadowBlur = 22;
+    ctx.fillStyle = '#ffd97a';
+    const lw = cell*0.20, lh = cell*0.26;
+    ctx.beginPath();
+    if(ctx.roundRect) ctx.roundRect(lx-lw/2, ly-lh/2, lw, lh, 4); else ctx.rect(lx-lw/2, ly-lh/2, lw, lh);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#92600e'; ctx.lineWidth = Math.max(1.5,cell*0.04);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /* dust motes drifting through the lantern light */
+  ctx.save();
+  for(let i=0;i<46;i++){
+    const seedA = i*127.1, seedB = i*311.7;
+    const mx = ((seedA + now*0.006*(1+(i%5)*0.22)) % (cols+2)) - 1;
+    const my = ((seedB + Math.sin(now/1600+i)*0.6) % (rows+2) + rows+2) % (rows+2) - 1;
+    const d = Math.hypot(mx-px, my-py);
+    const a = clamp(0.85 - d/4.4, 0, 0.85) * (0.55+0.45*Math.sin(now/700+i*2.3));
+    if(a<=0.02) continue;
+    ctx.fillStyle = 'rgba(255,226,160,'+a.toFixed(3)+')';
+    ctx.beginPath();
+    ctx.arc(view.ox+(mx+0.5)*cell, view.oy+(my+0.5)*cell, 1.1+(i%3)*0.7, 0, Math.PI*2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  /* vignette */
+  const vg = ctx.createRadialGradient(w/2,h/2,Math.min(w,h)*0.42, w/2,h/2, Math.max(w,h)*0.78);
+  vg.addColorStop(0,'rgba(2,5,12,0)'); vg.addColorStop(1,'rgba(2,5,12,.55)');
+  ctx.fillStyle = vg; ctx.fillRect(0,0,w,h);
+
+  drawMinimap(now);
+}
+function drawMinimap(now){
+  const W = mini.width, H = mini.height;
+  mctx.fillStyle = '#060c1a'; mctx.fillRect(0,0,W,H);
+  const pad = 14, cw = (W-pad*2)/cols, ch = (H-pad*2)/rows, s = Math.min(cw,ch);
+  const ox = (W-s*cols)/2, oy = (H-s*rows)/2;
+  for(let y=0;y<rows;y++) for(let x=0;x<cols;x++){
+    if(!explored[y][x]) continue;
+    const near = clamp(1-Math.hypot(x-px,y-py)/5,0,1);
+    mctx.fillStyle = 'rgb('+Math.round(lerp(38,120,near))+','+Math.round(lerp(58,105,near))+','+Math.round(lerp(102,70,near))+')';
+    mctx.fillRect(ox+x*s+0.5, oy+y*s+0.5, s-1, s-1);
+  }
+  /* exit always marked — the door is the one thing you always know */
+  mctx.strokeStyle = '#f2c14e'; mctx.lineWidth = 3;
+  mctx.strokeRect(ox+exit.x*s+1.5, oy+exit.y*s+1.5, s-3, s-3);
+  mctx.fillStyle = 'rgba(242,193,78,.35)';
+  mctx.fillRect(ox+exit.x*s+2, oy+exit.y*s+2, s-4, s-4);
+  for(const st of stars){
+    if(st.got || !explored[st.y][st.x]) continue;
+    mctx.fillStyle = '#ffd97a';
+    drawStarShape(mctx, ox+(st.x+0.5)*s, oy+(st.y+0.5)*s, s*0.42, 0);
+    mctx.fill();
+  }
+  if(hintOn && hintPath && hintPath.length>1){
+    mctx.strokeStyle = 'rgba(242,193,78,.8)'; mctx.lineWidth = 3; mctx.lineJoin='round';
+    mctx.beginPath();
+    mctx.moveTo(ox+(px+0.5)*s, oy+(py+0.5)*s);
+    for(let i=1;i<hintPath.length;i++) mctx.lineTo(ox+(hintPath[i].x+0.5)*s, oy+(hintPath[i].y+0.5)*s);
+    mctx.stroke();
+  }
+  const pulse = 1 + 0.25*Math.sin(now/300);
+  mctx.fillStyle = '#fff3d6';
+  mctx.shadowColor = 'rgba(242,193,78,.9)'; mctx.shadowBlur = 12;
+  mctx.beginPath(); mctx.arc(ox+(px+0.5)*s, oy+(py+0.5)*s, Math.max(4,s*0.34*pulse), 0, Math.PI*2); mctx.fill();
+  mctx.shadowBlur = 0;
+}
+
+/* ============================== HUD / UI ============================== */
+let toastTimer = null;
+function setToast(msg){
+  $('toast').textContent = msg;
+  clearTimeout(toastTimer);
+  if(msg) toastTimer = setTimeout(()=>{ $('toast').textContent=''; }, 3400);
+}
+function updateHud(){
+  $('hudSteps').textContent = steps;
+  $('hudStars').textContent = starsGot + '/5';
+  $('hudExplored').textContent = exploredPct() + '%';
+}
+setInterval(()=>{
+  const t = finishedAt ? (startedAt ? finishedAt-startedAt : 0)
+          : startedAt ? performance.now()-startedAt : 0;
+  $('hudTime').textContent = fmtTime(t);
+}, 200);
+
+function syncSizeButtons(){
+  document.querySelectorAll('[data-size]').forEach(b=>b.classList.toggle('on', b.dataset.size===sizeKey));
+}
+function newMaze(keepSeed){
+  generate(keepSeed ? seed : (Math.random()*2**31)>>>0);
+  $('winOverlay').classList.add('hidden');
+}
+document.querySelectorAll('[data-size]').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    sizeKey = b.dataset.size; syncSizeButtons();
+    newMaze(false);
+    if(!$('titleOverlay').classList.contains('hidden')) return; // still choosing
+    setToast('A ' + sizeKey + ' maze, freshly grown.');
+  });
+});
+$('startBtn').addEventListener('click', ()=>{ $('titleOverlay').classList.add('hidden'); });
+$('againBtn').addEventListener('click', ()=>newMaze(false));
+$('wanderBtn').addEventListener('click', ()=>{ $('winOverlay').classList.add('hidden'); won=false; finishedAt=null; });
+$('newBtn').addEventListener('click', ()=>{ $('titleOverlay').classList.add('hidden'); newMaze(false); });
+function toggleHint(){
+  hintOn = !hintOn;
+  hintPath = hintOn ? bfsPath(player, exit) : null;
+  setToast(hintOn ? 'The lantern remembers a way…' : '');
+}
+$('hintBtn').addEventListener('click', toggleHint);
+
+const KEYMAP = {
+  ArrowUp:[0,-1], KeyW:[0,-1], ArrowDown:[0,1], KeyS:[0,1],
+  ArrowLeft:[-1,0], KeyA:[-1,0], ArrowRight:[1,0], KeyD:[1,0],
+};
+window.addEventListener('keydown', e=>{
+  if(e.code in KEYMAP){
+    e.preventDefault();
+    $('titleOverlay').classList.add('hidden');
+    if(!$('winOverlay').classList.contains('hidden')) return;
+    pressed.add(e.code);
+    const [dx,dy] = KEYMAP[e.code];
+    if(dx) facing = dx;
+    if(!queue.length) tryStep(dx,dy);
+  }
+  else if(e.code==='KeyH') toggleHint();
+  else if(e.code==='KeyR'){ $('titleOverlay').classList.add('hidden'); newMaze(false); }
+  else if(e.code==='Enter' || e.code==='Space'){
+    if(!$('titleOverlay').classList.contains('hidden')) $('titleOverlay').classList.add('hidden');
+  }
+});
+window.addEventListener('keyup', e=>pressed.delete(e.code));
+canvas.addEventListener('click', e=>{
+  $('titleOverlay').classList.add('hidden');
+  if(!$('winOverlay').classList.contains('hidden')) return;
+  const r = canvas.getBoundingClientRect();
+  const gx = Math.floor((e.clientX-r.left-view.ox)/view.cell);
+  const gy = Math.floor((e.clientY-r.top-view.oy)/view.cell);
+  if(gx<0||gy<0||gx>=cols||gy>=rows) return;
+  const path = bfsPath(player, {x:gx,y:gy});
+  if(path && path.length>1){
+    queue = path.slice(1);
+    setToast('');
+  }
+});
+window.addEventListener('resize', layout);
+
+/* ============================== main loop ============================== */
+let lastT = performance.now();
+function frame(now){
+  const dt = Math.min(50, now-lastT); lastT = now;
+  if(queue.length){
+    const target = queue[0];
+    const speed = dt/135;                       // ~7.4 cells per second
+    const dx = target.x-px, dy = target.y-py, dist = Math.hypot(dx,dy);
+    if(dx) facing = dx>0 ? 1 : -1;
+    if(dist <= speed){
+      px = target.x; py = target.y; queue.shift();
+      arrive(target);
+      if(!queue.length && pressed.size){
+        const code = [...pressed].pop(), [ddx,ddy] = KEYMAP[code];
+        tryStep(ddx,ddy);
+      }
+    }else{
+      px += dx/dist*speed; py += dy/dist*speed;
+    }
+  }
+  draw(now);
+  requestAnimationFrame(frame);
+}
+
+/* ============================== staging (?shot=) ============================== */
+function stageWalk(fraction){
+  const path = bfsPath(start, exit);
+  const upto = Math.max(1, Math.floor((path.length-1)*fraction));
+  for(let i=1;i<=upto;i++){
+    const c = path[i];
+    player = {...c}; steps++;
+    reveal(c.x, c.y, 2.7);   // staging walk reveals like real play
+    for(const s of stars) if(!s.got && s.x===c.x && s.y===c.y){ s.got=true; starsGot++; }
+  }
+  px = player.x; py = player.y;
+  startedAt = performance.now() - steps*1350;
+  updateHud();
+}
+generate(seed);
+if(shotMode==='play'){
+  $('titleOverlay').classList.add('hidden');
+  stageWalk(0.55);
+  hintOn = true; hintPath = bfsPath(player, exit);
+  setToast(starsGot > 0 ? '★ Star gathered — ' + starsGot + ' of 5' : 'The lantern remembers a way…');
+}else if(shotMode==='end'){
+  $('titleOverlay').classList.add('hidden');
+  stageWalk(1);
+  win();
+}else{
+  /* title (default & shot=start): let the lantern glow behind the sheet */
+  reveal(start.x, start.y, 5.5);
+  updateHud();
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
